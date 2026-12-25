@@ -6,6 +6,7 @@ import { toProviderEvent } from "./calendar/google";
 import { syncAll } from "./calendar/sync";
 import { reschedule } from "./reschedule";
 import * as svc from "./services";
+import { getSettings } from "./settings";
 import { overlaps } from "./scheduler/intervals";
 
 const PRIMARY = "primary@example.com";
@@ -21,7 +22,9 @@ beforeEach(async () => {
   process.env.DEFAULT_TIMEZONE = "America/New_York";
   google = new FakeGoogle();
   setProviderForTests(google);
-  await svc.updateSettings({ bufferMinutes: 0 });
+  // These tests are about syncing, so personal tasks share the working hours.
+  const { workingHours } = await getSettings();
+  await svc.updateSettings({ bufferMinutes: 0, personalHours: workingHours });
 });
 
 const blocks = async () => (await getDb()).select().from(schema.taskBlocks).orderBy(schema.taskBlocks.start);
@@ -167,6 +170,28 @@ describe("reschedule", () => {
     expect(all).toHaveLength(6);
     expect(all[1].start).toEqual(ny(18, 9));
     for (let i = 1; i < all.length; i++) expect(overlaps({ start: +all[i - 1].start, end: +all[i - 1].end }, { start: +all[i].start, end: +all[i].end })).toBe(false);
+  });
+});
+
+describe("personal time", () => {
+  const evenings = [1, 2, 3, 4, 5].map((day) => ({ day, start: 19 * 60 + 30, end: 21 * 60 }));
+
+  it("moves a project's tasks when it switches between personal and work, or is deleted", async () => {
+    await svc.updateSettings({ personalHours: evenings });
+    const project = await svc.createProject({ name: "House" });
+    await insertTask({ title: "Paint", durationMinutes: 60, projectId: project.id });
+    const start = async () => {
+      const [b] = await blocks();
+      return new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }).format(b.start);
+    };
+    await reschedule();
+    expect(await start()).toBe("19:30");
+
+    await svc.updateProject(project.id, { isWork: true });
+    expect(await start()).not.toBe("19:30");
+
+    await svc.deleteProject(project.id);
+    expect(await start()).toBe("19:30");
   });
 });
 

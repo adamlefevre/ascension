@@ -34,8 +34,8 @@ export async function seed() {
   const [launch, ops] = await db
     .insert(schema.projects)
     .values([
-      { name: "Website launch", color: "#6366f1", deadline: at(11, 17) },
-      { name: "Operations", color: "#f59e0b" },
+      { name: "Website launch", color: "#6366f1", deadline: at(11, 17), isWork: true },
+      { name: "Operations", color: "#f59e0b", isWork: true },
     ])
     .returning();
 

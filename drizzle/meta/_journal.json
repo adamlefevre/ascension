@@ -22,6 +22,13 @@
       "when": 1798175746861,
       "tag": "0002_tense_argent",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798227483078,
+      "tag": "0003_mighty_hellfire_club",
+      "breakpoints": true
     }
   ]
 }

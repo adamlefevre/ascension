@@ -33,6 +33,8 @@ async function doReschedule(now: number): Promise<ScheduleResult> {
     .from(schema.tasks)
     .where(and(eq(schema.tasks.status, "todo"), eq(schema.tasks.isTemplate, false)));
   const todoIds = todo.map((t) => t.id);
+  const workProjects = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.isWork, true));
+  const workIds = new Set(workProjects.map((p) => p.id));
 
   const busyEvents = await db
     .select({ start: schema.events.start, end: schema.events.end })
@@ -75,6 +77,7 @@ async function doReschedule(now: number): Promise<ScheduleResult> {
       earliestStart: t.earliestStart?.getTime() ?? null,
       blockedByTaskId: t.blockedByTaskId,
       splittable: t.splittable,
+      work: !!t.projectId && workIds.has(t.projectId),
       createdAt: t.createdAt.getTime(),
     })),
     busy: [...busyEvents, ...bookings].map((e) => ({ start: e.start.getTime(), end: e.end.getTime() })),

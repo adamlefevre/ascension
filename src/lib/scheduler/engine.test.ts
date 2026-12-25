@@ -7,6 +7,8 @@ const NY = "America/New_York";
 const settings: SchedulerSettings = {
   timezone: NY,
   workingHours: [1, 2, 3, 4, 5].map((day) => ({ day, start: 9 * 60, end: 17 * 60 })),
+  personalHours: [1, 2, 3, 4, 5].map((day) => ({ day, start: 19 * 60 + 30, end: 21 * 60 })),
+  familyHours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: 17 * 60, end: 19 * 60 })),
   minBlockMinutes: 30,
   maxBlockMinutes: 120,
   bufferMinutes: 0,
@@ -25,6 +27,7 @@ const task = (over: Partial<SchedulerTask> & { id: string }): SchedulerTask => (
   earliestStart: null,
   blockedByTaskId: null,
   splittable: true,
+  work: true,
   createdAt: seq++,
   ...over,
 });
@@ -155,5 +158,29 @@ describe("schedule", () => {
     );
     const input = { tasks, busy: [{ start: ny(16, 12), end: ny(16, 13) }] };
     expect(run(input)).toEqual(run(input));
+  });
+});
+
+describe("work, personal and family time", () => {
+  it("puts work tasks in working hours and other tasks in personal hours", () => {
+    const r = run({ tasks: [task({ id: "job" }), task({ id: "home", work: false })] });
+    expect(blocksOf(r, "job")).toMatchObject([{ start: ny(16, 9), end: ny(16, 10) }]);
+    expect(blocksOf(r, "home")).toMatchObject([{ start: ny(16, 19, 30), end: ny(16, 20, 30) }]);
+  });
+
+  it("never uses family time, even when the hours overlap it", () => {
+    const r = run({
+      settings: { ...settings, personalHours: [{ day: 1, start: 16 * 60, end: 20 * 60 }] },
+      tasks: [task({ id: "home", work: false, durationMinutes: 120 })],
+    });
+    expect(r.blocks.map((b) => [b.start, b.end])).toEqual([
+      [ny(16, 16), ny(16, 17)],
+      [ny(16, 19), ny(16, 20)],
+    ]);
+  });
+
+  it("says which kind of time ran out", () => {
+    const r = run({ settings: { ...settings, personalHours: [] }, tasks: [task({ id: "home", work: false })] });
+    expect(r.unscheduled).toEqual([{ taskId: "home", reason: "No free personal time in the next 14 days" }]);
   });
 });
