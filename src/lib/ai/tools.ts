@@ -104,6 +104,9 @@ const defs = {
 } as const;
 
 export type ToolName = keyof typeof defs;
+
+/** The tools with their input schemas, for other ways in (the MCP server). */
+export const tools = Object.entries(defs).map(([name, d]) => ({ name: name as ToolName, description: d.description, input: d.input }));
 type In<N extends ToolName> = z.infer<(typeof defs)[N]["input"]>;
 
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(defs).map(([name, d]) => ({

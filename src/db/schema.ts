@@ -41,6 +41,8 @@ export const settings = pgTable("settings", {
   scheduleReport: jsonb("schedule_report").$type<ScheduleReport>(),
   // Work blocks and events are sent here as invitations, so they show on the work calendar.
   workEmail: text("work_email"),
+  // SHA-256 of the token Claude Code connects with. Null: nothing is connected.
+  mcpTokenHash: text("mcp_token_hash"),
 });
 
 /** Single-row table (id = 1): Google tokens for the owner. */

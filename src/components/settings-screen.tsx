@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { CalendarRow, Settings } from "@/db/schema";
-import { addFeed, removeFeed, setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
+import { addFeed, createMcpToken, removeFeed, revokeMcpToken, setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
 import { clockToMinutes, minutesToClock } from "@/lib/format";
 import { Button, ErrorNote, Field, Input, Select } from "./ui";
 
@@ -293,6 +293,61 @@ export function WorkCalendar({ workEmail, feeds }: { workEmail: string | null; f
       </form>
       <ErrorNote message={error} />
       {message && <p className="text-muted" role="status">{message}</p>}
+    </div>
+  );
+}
+
+export function ClaudeConnection({ connected }: { connected: boolean }) {
+  const [command, setCommand] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const create = () =>
+    start(async () => {
+      const res = await createMcpToken();
+      setError(res.ok ? null : res.error);
+      setCopied(false);
+      if (res.ok) {
+        setCommand(
+          `claude mcp add --transport http --scope user ascension ${window.location.origin}/api/mcp --header "Authorization: Bearer ${res.data.token}"`,
+        );
+      }
+    });
+
+  const disconnect = () =>
+    start(async () => {
+      const res = await revokeMcpToken();
+      setError(res.ok ? null : res.error);
+      if (res.ok) setCommand(null);
+    });
+
+  return (
+    <div className="space-y-3 text-sm">
+      {command ? (
+        <>
+          <p>Run this once in a terminal on your computer. It holds a password, so don&apos;t share it. It is not shown again.</p>
+          <code className="block break-all rounded-lg border border-border p-3 font-mono text-xs">{command}</code>
+          <Button onClick={() => navigator.clipboard.writeText(command).then(() => setCopied(true), () => setError("Could not copy. Select the text instead."))}>
+            {copied ? "Copied" : "Copy command"}
+          </Button>
+        </>
+      ) : (
+        <p className="text-muted">
+          {connected ? "A connection command has been created. A new one stops the old one from working." : "Not connected."}
+        </p>
+      )}
+      <ErrorNote message={error} />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={pending} onClick={create}>
+          {connected ? "New command" : "Create connection command"}
+        </Button>
+        {connected && (
+          <Button variant="danger" disabled={pending} onClick={disconnect}>
+            Disconnect
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -47,6 +47,8 @@ export const saveBookingLink = async (id: string | null, input: Parameters<typeo
   act(() => svc.saveBookingLink(id, input));
 export const deleteBookingLink = async (id: string) => act(() => svc.deleteBookingLink(id));
 export const replan = async () => act(async () => void (await reschedule()));
+export const createMcpToken = async () => act(() => svc.createMcpToken());
+export const revokeMcpToken = async () => act(() => svc.revokeMcpToken());
 export const syncNow = async () => act(() => syncAll());
 
 /** The owner answered a Confirm / Cancel prompt raised by the assistant. */
