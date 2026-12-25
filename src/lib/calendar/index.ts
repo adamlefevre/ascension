@@ -1,4 +1,4 @@
-import { eq, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { LocalProvider } from "./local";
 import type { CalendarProvider } from "./provider";
@@ -35,13 +35,15 @@ export async function ensureCalendars(provider: CalendarProvider) {
     const isAscension = c.id === asc.id;
     await db
       .insert(schema.calendars)
-      .values({ id: c.id, name: c.name, color: c.color, isPrimary: c.isPrimary, isAscension, countsAsBusy: !isAscension })
+      .values({ id: c.id, name: c.name, color: c.color, isPrimary: c.isPrimary, writable: c.writable ?? true, isAscension, countsAsBusy: !isAscension })
       .onConflictDoUpdate({
         target: schema.calendars.id,
-        set: { name: c.name, color: c.color, isPrimary: c.isPrimary, isAscension },
+        set: { name: c.name, color: c.color, isPrimary: c.isPrimary, writable: c.writable ?? true, isAscension },
       });
   }
-  await db.delete(schema.calendars).where(notInArray(schema.calendars.id, all.map((c) => c.id)));
+  await db
+    .delete(schema.calendars)
+    .where(and(isNull(schema.calendars.feedUrl), notInArray(schema.calendars.id, all.map((c) => c.id))));
   return { ascensionId: asc.id, primaryId: list.find((c) => c.isPrimary)?.id ?? list[0]?.id ?? asc.id };
 }
 

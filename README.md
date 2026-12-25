@@ -8,6 +8,7 @@ A personal planner that schedules your tasks for you. Add tasks with a duration,
 - **Calendar.** Week and day views. Drag or resize a task block to pin it; drag on empty space to add an event.
 - **Projects and repeating tasks.** Group tasks under a project with a deadline; create tasks that repeat daily or on chosen weekdays.
 - **Google Calendar sync.** Your events count as busy time; task blocks are written to a separate "Ascension" calendar. Moving or deleting a block in Google is picked up on the next sync.
+- **Work calendar.** Subscribe to a published ICS link (for example from Outlook) so work meetings block time; only the times are stored. Set a work email and upcoming blocks of work projects (two days ahead) are sent there as invitations. New events can go on any calendar you can edit, such as a shared Family one.
 - **AI assistant.** Ask in plain language: "add 3 hours for the Q4 deck before Friday", "what does tomorrow look like?", "why is the report late?". It works through the same operations as the UI, and asks you to confirm before deleting anything.
 - **Booking links.** Share `/book/<link>` so others can pick a free time. Bookings land on your calendar with the guest invited, and tasks move out of the way.
 
@@ -32,6 +33,10 @@ Copy `.env.example` to `.env.local` and fill in what you need. Everything is opt
 3. Set `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` and `ALLOWED_EMAIL`. Only that address can sign in.
 
 Once Google is configured, sign-in is required. Sync runs on sign-in, from Settings › Sync now, instantly via Google push notifications when the app has a public https URL, and daily via the cron in `vercel.json`.
+
+### Keeping the work calendar fresh
+
+Published links cannot send change notifications and the Vercel cron runs daily, so `.github/workflows/sync.yml` calls the sync endpoint every 30 minutes. Add `APP_URL` and `CRON_SECRET` as GitHub repository secrets to turn it on.
 
 ### AI assistant
 

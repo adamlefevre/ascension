@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, resetDbForTests, schema } from "@/db/client";
 import { setProviderForTests } from "./calendar";
 import { FakeGoogle } from "./calendar/fake-google";
@@ -186,5 +186,57 @@ describe("toProviderEvent", () => {
       extendedProperties: { private: { ascensionBlockId: "abc" } },
     })!;
     expect(block.blockId).toBe("abc");
+  });
+});
+
+describe("work calendar", () => {
+  const WORK = "me@work.example";
+  const workTask = async (start: Date) => {
+    const project = await svc.createProject({ name: "Client", isWork: true });
+    return insertTask({ title: "Deck", durationMinutes: 60, projectId: project.id, earliestStart: start });
+  };
+
+  it("invites the work address to upcoming work blocks only", async () => {
+    await svc.updateSettings({ workEmail: WORK });
+    await workTask(ny(16, 9));
+    await insertTask({ title: "Personal", durationMinutes: 60 });
+    await syncAll(NOW);
+
+    const rows = await blocks();
+    expect(rows.map((b) => b.invited).sort()).toEqual([false, true]);
+    expect(google.invited).toEqual([WORK]);
+  });
+
+  it("waits to invite blocks that are further out", async () => {
+    await svc.updateSettings({ workEmail: WORK });
+    await workTask(ny(23, 9));
+    await syncAll(NOW);
+    expect(google.invited).toEqual([]);
+  });
+
+  it("does not treat its own invitation in the work feed as busy", async () => {
+    await svc.updateSettings({ workEmail: WORK });
+    await workTask(ny(16, 9));
+    await syncAll(NOW);
+    const [block] = await blocks();
+
+    const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
+    const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", `DTSTART:${stamp(block.start)}`, `DTEND:${stamp(block.end)}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    vi.stubGlobal("fetch", async () => new Response(ics));
+    const db = await getDb();
+    await db.insert(schema.calendars).values({ id: "feed-1", name: "Work", feedUrl: "https://example.com/a.ics", writable: false });
+    await syncAll(NOW);
+    vi.unstubAllGlobals();
+
+    expect((await blocks())[0].start).toEqual(block.start);
+    expect((await db.select().from(schema.events)).length).toBe(0);
+  });
+
+  it("adds events to another writable calendar and refuses read-only ones", async () => {
+    google.calendars.push({ id: "family", name: "Family", isPrimary: false }, { id: "holidays", name: "Holidays", isPrimary: false, writable: false });
+    await syncAll(NOW);
+    await svc.createEvent({ title: "D&D", start: ny(17, 19).toISOString(), end: ny(17, 21).toISOString(), calendarId: "family" });
+    expect([...google.events.get("family")!.values()].map((e) => e.title)).toEqual(["D&D"]);
+    await expect(svc.createEvent({ title: "No", start: ny(17, 19).toISOString(), end: ny(17, 20).toISOString(), calendarId: "holidays" })).rejects.toThrow();
   });
 });

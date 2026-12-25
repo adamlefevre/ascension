@@ -1,7 +1,10 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { calendarIds, getProvider } from "./calendar";
+import { fetchFeed, normalizeFeedUrl, parseFeed } from "./calendar/ics";
+import { syncAll } from "./calendar/sync";
 import { isValidRule } from "./recurrence";
 import { pushBlocks, reschedule } from "./reschedule";
 import { getSettings } from "./settings";
@@ -108,6 +111,8 @@ export const projectInput = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
   deadline: isoDate.nullish(),
   status: z.enum(["active", "archived"]).default("active"),
+  // No default: a partial update must not switch this off.
+  isWork: z.boolean().optional(),
 });
 export type ProjectInput = z.input<typeof projectInput>;
 
@@ -184,6 +189,7 @@ export const settingsInput = z.object({
   maxBlockMinutes: z.number().int().min(15).max(600),
   bufferMinutes: z.number().int().min(0).max(120),
   horizonDays: z.number().int().min(1).max(60),
+  workEmail: z.email().nullable(),
 });
 
 export async function updateSettings(raw: Partial<z.input<typeof settingsInput>>) {
@@ -202,30 +208,86 @@ export async function setCalendarBusy(id: string, countsAsBusy: boolean) {
 }
 
 export const eventInput = z
-  .object({ title: z.string().trim().min(1).max(200), start: isoDate, end: isoDate })
+  .object({
+    title: z.string().trim().min(1).max(200),
+    start: isoDate,
+    end: isoDate,
+    /** Defaults to the primary calendar. */
+    calendarId: z.string().optional(),
+    /** Also send it to the work address, so it shows on the work calendar. */
+    inviteWork: z.boolean().optional(),
+  })
   .refine((e) => e.end > e.start, "Event must end after it starts");
 
-/** Create a meeting or appointment on the primary calendar. */
-export async function createEvent(raw: z.input<typeof eventInput>) {
-  const input = eventInput.parse(raw);
+/** Calendars new events can go on (not the task-block calendar, not subscribed feeds). */
+export async function eventCalendars() {
   const p = await getProvider();
   const { primaryId } = await calendarIds(p);
-  const { id } = await p.createEvent(primaryId, input);
+  const db = await getDb();
+  const rows = await db.select().from(schema.calendars).orderBy(asc(schema.calendars.name));
+  return rows
+    .filter((c) => c.writable && !c.isAscension && !c.feedUrl && c.id.startsWith("local-") === (p.kind === "local"))
+    .map((c) => ({ id: c.id, name: c.name, isPrimary: c.id === primaryId }));
+}
+
+/** Create a meeting or appointment, on the primary calendar unless another is named. */
+export async function createEvent(raw: z.input<typeof eventInput>) {
+  const { calendarId, inviteWork, ...input } = eventInput.parse(raw);
+  const p = await getProvider();
+  const targets = await eventCalendars();
+  const target = calendarId ? targets.find((c) => c.id === calendarId) : targets.find((c) => c.isPrimary);
+  if (!target) throw new Error("You cannot add events to that calendar");
+  let attendees: { email: string }[] | undefined;
+  if (inviteWork) {
+    const { workEmail } = await getSettings();
+    if (!workEmail) throw new Error("Add your work email in Settings first");
+    if (p.kind === "local") throw new Error("Connect Google Calendar to send invitations");
+    attendees = [{ email: workEmail }];
+  }
+  const { id } = await p.createEvent(target.id, { ...input, ...(attendees ? { attendees } : {}) });
   const db = await getDb();
   await db
     .insert(schema.events)
-    .values({ calendarId: primaryId, externalId: id, ...input })
-    .onConflictDoNothing();
+    .values({ calendarId: target.id, externalId: id, ...input, invited: !!attendees })
+    .onConflictDoUpdate({ target: [schema.events.calendarId, schema.events.externalId], set: { invited: !!attendees } });
   await reschedule();
-  return { id, ...input };
+  return { id, ...input, calendar: target.name, invitedWork: !!attendees };
 }
 
 export async function deleteEvent(id: string) {
   const db = await getDb();
-  const [ev] = await db.delete(schema.events).where(eq(schema.events.id, id)).returning();
-  if (!ev) throw new Error("Event not found");
+  const [row] = await db
+    .select({ event: schema.events, feedUrl: schema.calendars.feedUrl })
+    .from(schema.events)
+    .innerJoin(schema.calendars, eq(schema.events.calendarId, schema.calendars.id))
+    .where(eq(schema.events.id, id));
+  if (!row) throw new Error("Event not found");
+  if (row.feedUrl) throw new Error("That event is on a read-only calendar. Change it where it was created.");
+  await db.delete(schema.events).where(eq(schema.events.id, id));
   const p = await getProvider();
-  if (p.kind !== "local") await p.deleteEvent(ev.calendarId, ev.externalId);
+  if (p.kind !== "local") await p.deleteEvent(row.event.calendarId, row.event.externalId);
+  await reschedule();
+}
+
+// ---------- subscribed calendars ----------
+
+export const feedInput = z.object({ name: z.string().trim().min(1).max(80), url: z.string().trim().max(2000) });
+
+/** Subscribe to a published ICS link. Its events block time; nothing is ever written to it. */
+export async function addFeed(raw: z.input<typeof feedInput>) {
+  const input = feedInput.parse(raw);
+  const url = normalizeFeedUrl(input.url);
+  parseFeed(await fetchFeed(url), new Date(), new Date(Date.now() + 1)); // fail now if the link is wrong
+  const db = await getDb();
+  const id = `feed-${randomUUID()}`;
+  await db.insert(schema.calendars).values({ id, name: input.name, color: "#f59e0b", feedUrl: url, writable: false });
+  await syncAll();
+  return { id, name: input.name };
+}
+
+export async function removeFeed(id: string) {
+  const db = await getDb();
+  await db.delete(schema.calendars).where(and(eq(schema.calendars.id, id), isNotNull(schema.calendars.feedUrl)));
   await reschedule();
 }
 
@@ -261,12 +323,12 @@ export async function listBlocks(from: Date, to: Date) {
 export async function listEvents(from: Date, to: Date) {
   const db = await getDb();
   return db
-    .select({ event: schema.events, color: schema.calendars.color })
+    .select({ event: schema.events, color: schema.calendars.color, feedUrl: schema.calendars.feedUrl })
     .from(schema.events)
     .innerJoin(schema.calendars, eq(schema.events.calendarId, schema.calendars.id))
     .where(and(eq(schema.calendars.isAscension, false), lt(schema.events.start, to), gt(schema.events.end, from)))
     .orderBy(asc(schema.events.start))
-    .then((rows) => rows.map((r) => ({ ...r.event, color: r.color })));
+    .then((rows) => rows.map((r) => ({ ...r.event, color: r.color, readOnly: !!r.feedUrl })));
 }
 
 /** Everything the task panels need: open tasks plus recently finished ones. */

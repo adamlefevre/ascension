@@ -122,7 +122,13 @@ export class GoogleProvider implements CalendarProvider {
     // Calendars the owner has switched on in Google Calendar, plus the primary one.
     return items
       .filter((i) => i.primary || i.selected)
-      .map((i) => ({ id: i.id, name: i.summary, color: i.backgroundColor, isPrimary: !!i.primary }));
+      .map((i) => ({
+        id: i.id,
+        name: i.summary,
+        color: i.backgroundColor,
+        isPrimary: !!i.primary,
+        writable: i.accessRole === "owner" || i.accessRole === "writer",
+      }));
   }
 
   async ensureAscensionCalendar(): Promise<ProviderCalendar> {
@@ -171,7 +177,12 @@ export class GoogleProvider implements CalendarProvider {
   }
 
   async updateEvent(calendarId: string, eventId: string, input: EventInput) {
-    await api(`${cal(calendarId)}/events/${encodeURIComponent(eventId)}`, { method: "PATCH", body: toBody(input) });
+    await api(`${cal(calendarId)}/events/${encodeURIComponent(eventId)}`, {
+      method: "PATCH",
+      // Only guests are notified, so this is silent for events without any.
+      query: { sendUpdates: "all" },
+      body: toBody(input),
+    });
   }
 
   async deleteEvent(calendarId: string, eventId: string) {

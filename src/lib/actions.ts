@@ -39,7 +39,9 @@ export const moveBlock = async (id: string, start: string, end: string) =>
 export const unpinBlock = async (id: string) => act(() => svc.unpinBlock(id));
 export const updateSettings = async (input: Parameters<typeof svc.updateSettings>[0]) => act(() => svc.updateSettings(input));
 export const setCalendarBusy = async (id: string, busy: boolean) => act(() => svc.setCalendarBusy(id, busy));
-export const createEvent = async (input: { title: string; start: string; end: string }) => act(() => svc.createEvent(input));
+export const createEvent = async (input: Parameters<typeof svc.createEvent>[0]) => act(() => svc.createEvent(input));
+export const addFeed = async (input: Parameters<typeof svc.addFeed>[0]) => act(() => svc.addFeed(input));
+export const removeFeed = async (id: string) => act(() => svc.removeFeed(id));
 export const deleteEvent = async (id: string) => act(() => svc.deleteEvent(id));
 export const saveBookingLink = async (id: string | null, input: Parameters<typeof svc.saveBookingLink>[1]) =>
   act(() => svc.saveBookingLink(id, input));

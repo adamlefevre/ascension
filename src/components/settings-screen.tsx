@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { CalendarRow, Settings } from "@/db/schema";
-import { setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
+import { addFeed, removeFeed, setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
 import { clockToMinutes, minutesToClock } from "@/lib/format";
 import { Button, ErrorNote, Field, Input, Select } from "./ui";
 
@@ -197,6 +197,76 @@ export function GoogleConnection({ email, configured, pushEnabled }: { email: st
         </form>
         {message && <span className="text-muted" role="status">{message}</span>}
       </div>
+    </div>
+  );
+}
+
+export function WorkCalendar({ workEmail, feeds }: { workEmail: string | null; feeds: { id: string; name: string }[] }) {
+  const [email, setEmail] = useState(workEmail ?? "");
+  const [name, setName] = useState("Work");
+  const [url, setUrl] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, after?: () => void) =>
+    start(async () => {
+      setMessage(null);
+      const res = await fn();
+      setError(res.ok ? null : (res.error ?? "Something went wrong"));
+      if (res.ok) {
+        setMessage(done);
+        after?.();
+      }
+    });
+
+  return (
+    <div className="space-y-4 text-sm">
+      {feeds.length > 0 && (
+        <ul className="space-y-2">
+          {feeds.map((f) => (
+            <li key={f.id} className="flex items-center justify-between gap-3">
+              <span className="truncate">{f.name} (subscribed)</span>
+              <Button size="sm" variant="danger" disabled={pending} onClick={() => run(() => removeFeed(f.id), "Removed")}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => addFeed({ name, url }), "Calendar added", () => setUrl(""));
+        }}
+      >
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        <div className="min-w-48 flex-1">
+          <Field label="Published calendar (ICS) link">
+            <Input type="password" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} required />
+          </Field>
+        </div>
+        <Button type="submit" disabled={pending}>Subscribe</Button>
+      </form>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => updateSettings({ workEmail: email.trim() || null }), "Saved");
+        }}
+      >
+        <div className="min-w-48 flex-1">
+          <Field label="Work email for invitations">
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+        </div>
+        <Button type="submit" disabled={pending}>Save</Button>
+      </form>
+      <ErrorNote message={error} />
+      {message && <p className="text-muted" role="status">{message}</p>}
     </div>
   );
 }
