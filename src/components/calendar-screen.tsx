@@ -14,7 +14,7 @@ import { fmtDayTime, fmtDuration, fmtTime, minutesToClock } from "@/lib/format";
 import type { Board, TaskVM } from "@/lib/view";
 import { TaskDialog, type TaskDialogTarget } from "./task-dialog";
 import { TaskRow } from "./task-row";
-import { Button, cx, Dialog, ErrorNote, Field, Input, TzProvider } from "./ui";
+import { Button, cx, Dialog, ErrorNote, Field, Input, Select, TzProvider } from "./ui";
 
 const noop = () => () => {};
 /** False during server render and hydration, true afterwards: the grid depends on the browser's clock and timezone. */
@@ -309,13 +309,18 @@ export function CalendarScreen({ board, side }: { board: Board; side?: ReactNode
             <p className="text-muted">
               {selEvent.allDay ? "All day" : `${fmtDayTime(selEvent.start)} – ${fmtTime(selEvent.end)}`}
             </p>
-            <p className="text-muted">Tasks are scheduled around this event.</p>
+            <p className="text-muted">
+              Tasks are scheduled around this event.
+              {selEvent.readOnly && " It comes from a read-only calendar, so change it where it was created."}
+            </p>
             <ErrorNote message={error} />
-            <div className="flex justify-end">
-              <Button variant="danger" disabled={pending} onClick={() => run(() => deleteEvent(selEvent.id), () => setSelected(null))}>
-                Delete event
-              </Button>
-            </div>
+            {!selEvent.readOnly && (
+              <div className="flex justify-end">
+                <Button variant="danger" disabled={pending} onClick={() => run(() => deleteEvent(selEvent.id), () => setSelected(null))}>
+                  Delete event
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Dialog>
@@ -325,6 +330,8 @@ export function CalendarScreen({ board, side }: { board: Board; side?: ReactNode
           <NewEventForm
             start={selected.start}
             end={selected.end}
+            calendars={board.eventCalendars}
+            canInviteWork={board.canInviteWork}
             onDone={() => {
               setSelected(null);
               api()?.unselect();
@@ -345,15 +352,21 @@ export function CalendarScreen({ board, side }: { board: Board; side?: ReactNode
 function NewEventForm({
   start,
   end,
+  calendars,
+  canInviteWork,
   onDone,
   onTask,
 }: {
   start: Date;
   end: Date;
+  calendars: Board["eventCalendars"];
+  canInviteWork: boolean;
   onDone: () => void;
   onTask: (defaults: Partial<TaskVM>) => void;
 }) {
   const [title, setTitle] = useState("");
+  const [calendarId, setCalendarId] = useState(() => calendars.find((c) => c.isPrimary)?.id ?? "");
+  const [inviteWork, setInviteWork] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, go] = useTransition();
   return (
@@ -362,7 +375,7 @@ function NewEventForm({
       onSubmit={(e) => {
         e.preventDefault();
         go(async () => {
-          const res = await createEvent({ title, start: start.toISOString(), end: end.toISOString() });
+          const res = await createEvent({ title, start: start.toISOString(), end: end.toISOString(), calendarId: calendarId || undefined, inviteWork });
           if (res.ok) onDone();
           else setError(res.error);
         });
@@ -374,6 +387,21 @@ function NewEventForm({
       <Field label="Title">
         <Input value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus placeholder="Meeting, appointment…" />
       </Field>
+      {calendars.length > 1 && (
+        <Field label="Calendar">
+          <Select value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
+            {calendars.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      {canInviteWork && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={inviteWork} onChange={(e) => setInviteWork(e.target.checked)} />
+          Also put it on my work calendar
+        </label>
+      )}
       <ErrorNote message={error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => onTask({ title, durationMinutes: Math.round((end.getTime() - start.getTime()) / 60000) })}>

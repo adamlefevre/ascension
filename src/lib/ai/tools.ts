@@ -65,11 +65,22 @@ const defs = {
   list_projects: { description: "List projects with their ids, deadlines and progress.", input: z.object({}) },
   create_project: {
     description: "Create a project to group tasks under a shared deadline.",
-    input: z.object({ name: z.string(), deadline: when.nullable().optional() }),
+    input: z.object({
+      name: z.string(),
+      deadline: when.nullable().optional(),
+      isWork: z.boolean().describe("True for a work project: its upcoming blocks are sent to the work calendar").optional(),
+    }),
   },
+  list_calendars: { description: "List the calendars new events can be added to.", input: z.object({}) },
   create_event: {
     description: "Add a fixed event (meeting, appointment) to the owner's calendar. Tasks are re-planned around it.",
-    input: z.object({ title: z.string(), start: when, end: when }),
+    input: z.object({
+      title: z.string(),
+      start: when,
+      end: when,
+      calendarName: z.string().describe("Calendar to add it to, such as Family; defaults to the primary one").optional(),
+      inviteWork: z.boolean().describe("True to also put it on the work calendar by emailing an invitation").optional(),
+    }),
   },
   delete_event: {
     description: "Ask to delete a calendar event. This does not delete it: the owner is shown a Confirm button and decides.",
@@ -227,9 +238,27 @@ const handlers: { [N in ToolName]: (input: In<N>, ctx: ToolContext, tz: string) 
     return { id: p.id, name: p.name };
   },
 
+  async list_calendars() {
+    return (await svc.eventCalendars()).map((c) => ({ name: c.name, ...(c.isPrimary ? { primary: true } : {}) }));
+  },
+
   async create_event(input, _ctx, tz) {
-    const e = await svc.createEvent(input);
-    return { title: e.title, start: local(e.start, tz), end: local(e.end, tz), note: "Tasks were re-planned around it." };
+    const { calendarName, ...rest } = input;
+    let calendarId: string | undefined;
+    if (calendarName) {
+      const calendars = await svc.eventCalendars();
+      calendarId = calendars.find((c) => c.name.toLowerCase() === calendarName.trim().toLowerCase())?.id;
+      if (!calendarId) throw new Error(`No calendar named "${calendarName}". Available: ${calendars.map((c) => c.name).join(", ")}.`);
+    }
+    const e = await svc.createEvent({ ...rest, calendarId });
+    return {
+      title: e.title,
+      start: local(e.start, tz),
+      end: local(e.end, tz),
+      calendar: e.calendar,
+      ...(e.invitedWork ? { invitedWork: true } : {}),
+      note: "Tasks were re-planned around it.",
+    };
   },
 
   async delete_event(input, ctx, tz) {

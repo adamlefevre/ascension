@@ -7,6 +7,8 @@ export class FakeGoogle implements CalendarProvider {
   events = new Map<string, Map<string, ProviderEvent>>();
   calls = { create: 0, update: 0, delete: 0 };
   private seq = 0;
+  /** Guest addresses invited, in order. */
+  invited: string[] = [];
 
   private bucket(calendarId: string) {
     let b = this.events.get(calendarId);
@@ -37,12 +39,14 @@ export class FakeGoogle implements CalendarProvider {
 
   async createEvent(calendarId: string, input: EventInput) {
     this.calls.create++;
+    this.invited.push(...(input.attendees?.map((a) => a.email) ?? []));
     const id = this.put(calendarId, { title: input.title, start: input.start, end: input.end, blockId: input.blockId });
     return { id, meetLink: input.withMeetLink ? `https://meet.example.com/${id}` : undefined };
   }
 
   async updateEvent(calendarId: string, eventId: string, input: EventInput) {
     this.calls.update++;
+    this.invited.push(...(input.attendees?.map((a) => a.email) ?? []));
     const e = this.bucket(calendarId).get(eventId);
     if (e) Object.assign(e, { title: input.title, start: input.start, end: input.end });
   }

@@ -1,6 +1,6 @@
 /** What the app needs from a calendar backend. Google implements it for real; "local" keeps everything in our own DB. */
 
-export type ProviderCalendar = { id: string; name: string; color?: string; isPrimary: boolean };
+export type ProviderCalendar = { id: string; name: string; color?: string; isPrimary: boolean; writable?: boolean };
 
 export type ProviderEvent = {
   id: string;

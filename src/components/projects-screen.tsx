@@ -91,6 +91,7 @@ function ProjectForm({ project, onClose }: { project: Project | null; onClose: (
   const [name, setName] = useState(project?.name ?? "");
   const [color, setColor] = useState(project?.color ?? COLORS[0]);
   const [deadline, setDeadline] = useState(toLocalInput(project?.deadline));
+  const [isWork, setIsWork] = useState(project?.isWork ?? false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const finish = (res: { ok: boolean; error?: string }) => (res.ok ? onClose() : setError(res.error ?? "Failed"));
@@ -100,7 +101,7 @@ function ProjectForm({ project, onClose }: { project: Project | null; onClose: (
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const input = { name, color, deadline: fromLocalInput(deadline) };
+        const input = { name, color, deadline: fromLocalInput(deadline), isWork };
         start(async () => finish(project ? await updateProject(project.id, input) : await createProject(input)));
       }}
     >
@@ -126,6 +127,10 @@ function ProjectForm({ project, onClose }: { project: Project | null; onClose: (
       <Field label="Deadline">
         <Input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
       </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={isWork} onChange={(e) => setIsWork(e.target.checked)} />
+        Work project (upcoming blocks are sent to my work calendar)
+      </label>
       <ErrorNote message={error} />
       <div className="flex items-center justify-between gap-2">
         {project ? (

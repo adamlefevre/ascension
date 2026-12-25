@@ -29,6 +29,8 @@ export const settings = pgTable("settings", {
   bufferMinutes: integer("buffer_minutes").notNull().default(15),
   horizonDays: integer("horizon_days").notNull().default(14),
   scheduleReport: jsonb("schedule_report").$type<ScheduleReport>(),
+  // Work blocks and events are sent here as invitations, so they show on the work calendar.
+  workEmail: text("work_email"),
 });
 
 /** Single-row table (id = 1): Google tokens for the owner. */
@@ -48,6 +50,9 @@ export const calendars = pgTable("calendars", {
   countsAsBusy: boolean("counts_as_busy").notNull().default(true),
   isAscension: boolean("is_ascension").notNull().default(false),
   syncToken: text("sync_token"),
+  // Set for read-only calendars subscribed by ICS link. Treat as a secret: it grants read access.
+  feedUrl: text("feed_url"),
+  writable: boolean("writable").notNull().default(true),
   channelId: text("channel_id"),
   channelResourceId: text("channel_resource_id"),
   channelToken: text("channel_token"),
@@ -67,6 +72,7 @@ export const events = pgTable(
     end: ts("end").notNull(),
     allDay: boolean("all_day").notNull().default(false),
     transparent: boolean("transparent").notNull().default(false), // "free" in Google
+    invited: boolean("invited").notNull().default(false), // sent to the work address
   },
   (t) => [uniqueIndex("events_calendar_external").on(t.calendarId, t.externalId)],
 );
@@ -77,6 +83,7 @@ export const projects = pgTable("projects", {
   color: text("color").notNull().default("#6366f1"),
   deadline: ts("deadline"),
   status: text("status").$type<"active" | "archived">().notNull().default("active"),
+  isWork: boolean("is_work").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -111,6 +118,7 @@ export const taskBlocks = pgTable("task_blocks", {
   end: ts("end").notNull(),
   pinned: boolean("pinned").notNull().default(false),
   externalEventId: text("external_event_id"),
+  invited: boolean("invited").notNull().default(false),
 });
 
 export const bookingLinks = pgTable("booking_links", {

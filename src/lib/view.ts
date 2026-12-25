@@ -16,7 +16,7 @@ export type TaskVM = Task & {
 };
 
 export type BlockVM = { id: string; taskId: string; start: Date; end: Date; pinned: boolean };
-export type EventVM = { id: string; title: string; start: Date; end: Date; allDay: boolean; color: string | null };
+export type EventVM = { id: string; title: string; start: Date; end: Date; allDay: boolean; color: string | null; readOnly: boolean };
 
 /** One load for every screen: tasks with their place in the plan, plus the calendar contents. */
 export async function loadBoard() {
@@ -60,7 +60,9 @@ export async function loadBoard() {
     templates,
     projects: projects as Project[],
     blocks: blocks.map((b): BlockVM => ({ id: b.id, taskId: b.taskId, start: b.start, end: b.end, pinned: b.pinned })),
-    events: events.map((e): EventVM => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, color: e.color })),
+    events: events.map((e): EventVM => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, color: e.color, readOnly: e.readOnly })),
+    eventCalendars: await svc.eventCalendars(),
+    canInviteWork: !!settings.workEmail && (await getProvider()).kind === "google",
   };
 }
 
@@ -72,7 +74,7 @@ async function firstSync() {
   if (provider.kind !== "google") return;
   const db = await getDb();
   const cals = await db.select({ id: schema.calendars.id }).from(schema.calendars);
-  if (cals.some((c) => !c.id.startsWith("local-"))) return;
+  if (cals.some((c) => !c.id.startsWith("local-") && !c.id.startsWith("feed-"))) return;
   await syncAll().catch((e) => console.error("first sync failed", e));
 }
 

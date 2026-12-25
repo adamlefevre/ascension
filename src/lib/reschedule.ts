@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { ScheduleReport } from "@/db/schema";
 import { calendarIds, getProvider } from "./calendar";
@@ -115,41 +115,56 @@ async function doReschedule(now: number): Promise<ScheduleResult> {
     await tx.update(schema.settings).set({ scheduleReport: report }).where(eq(schema.settings.id, 1));
   });
 
-  await pushBlocks(toDelete.map((b) => b.externalEventId).filter((id): id is string => !!id));
+  await pushBlocks(toDelete.map((b) => b.externalEventId).filter((id): id is string => !!id), undefined, now);
   return result;
 }
 
 /**
+ * Work blocks are only sent to the work address this far ahead: the plan moves
+ * around, and every move further out would mean another email at work.
+ */
+const INVITE_AHEAD = 2 * DAY;
+
+/**
  * Mirror task blocks to the provider's Ascension calendar: remove events for
- * deleted blocks and create events for blocks that do not have one yet.
+ * deleted blocks, create events for blocks that do not have one yet, and invite
+ * the work address to work blocks that are coming up.
  * Failures are logged, not thrown: the local plan is the source of truth and
  * the next run retries anything still missing.
  */
-export async function pushBlocks(deletedEventIds: string[] = [], provider?: CalendarProvider) {
+export async function pushBlocks(deletedEventIds: string[] = [], provider?: CalendarProvider, now: number = Date.now()) {
   try {
     const p = provider ?? (await getProvider());
     if (p.kind === "local") return;
     const db = await getDb();
     const { ascensionId } = await calendarIds(p);
+    const { workEmail } = await getSettings();
 
     for (const id of deletedEventIds) {
       await p.deleteEvent(ascensionId, id).catch((e) => console.error("delete block event failed", e));
     }
 
-    const pending = await db
-      .select({ block: schema.taskBlocks, title: schema.tasks.title, notes: schema.tasks.notes })
+    const upcoming = await db
+      .select({ block: schema.taskBlocks, title: schema.tasks.title, notes: schema.tasks.notes, isWork: schema.projects.isWork })
       .from(schema.taskBlocks)
       .innerJoin(schema.tasks, eq(schema.taskBlocks.taskId, schema.tasks.id))
-      .where(and(isNull(schema.taskBlocks.externalEventId), gt(schema.taskBlocks.end, new Date()), eq(schema.tasks.status, "todo")));
-    for (const { block, title, notes } of pending) {
-      const { id } = await p.createEvent(ascensionId, {
+      .leftJoin(schema.projects, eq(schema.tasks.projectId, schema.projects.id))
+      .where(and(eq(schema.taskBlocks.invited, false), gt(schema.taskBlocks.end, new Date(now)), eq(schema.tasks.status, "todo")));
+    for (const { block, title, notes, isWork } of upcoming) {
+      const invite = !!workEmail && !!isWork && block.start.getTime() < now + INVITE_AHEAD;
+      if (block.externalEventId && !invite) continue;
+      const input = {
         title,
         description: notes ?? undefined,
         start: block.start,
         end: block.end,
         blockId: block.id,
-      });
-      await db.update(schema.taskBlocks).set({ externalEventId: id }).where(eq(schema.taskBlocks.id, block.id));
+        ...(invite ? { attendees: [{ email: workEmail }] } : {}),
+      };
+      let id = block.externalEventId;
+      if (id) await p.updateEvent(ascensionId, id, input);
+      else id = (await p.createEvent(ascensionId, input)).id;
+      await db.update(schema.taskBlocks).set({ externalEventId: id, invited: invite }).where(eq(schema.taskBlocks.id, block.id));
     }
   } catch (e) {
     console.error("pushBlocks failed", e);
