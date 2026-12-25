@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { calendarIds, getProvider } from "./calendar";
 import { fetchFeed, normalizeFeedUrl, parseFeed } from "./calendar/ics";
 import { syncAll } from "./calendar/sync";
+import { hashToken } from "./mcp/token";
 import { isValidRule } from "./recurrence";
 import { pushBlocks, reschedule } from "./reschedule";
 import { getSettings } from "./settings";
@@ -274,6 +275,29 @@ export async function deleteEvent(id: string) {
   const p = await getProvider();
   if (p.kind !== "local") await p.deleteEvent(row.event.calendarId, row.event.externalId);
   await reschedule();
+}
+
+// ---------- connecting Claude (MCP) ----------
+
+/**
+ * Make a new connection token, replacing any earlier one. Only its hash is
+ * stored, so the token can be shown once. Not offered as an assistant or MCP
+ * tool: only the signed-in owner may grant access.
+ */
+export async function createMcpToken() {
+  const token = `asc_${randomBytes(32).toString("base64url")}`;
+  await setMcpTokenHash(hashToken(token));
+  return { token };
+}
+
+export async function revokeMcpToken() {
+  await setMcpTokenHash(null);
+}
+
+async function setMcpTokenHash(mcpTokenHash: string | null) {
+  await getSettings();
+  const db = await getDb();
+  await db.update(schema.settings).set({ mcpTokenHash }).where(eq(schema.settings.id, 1));
 }
 
 // ---------- subscribed calendars ----------

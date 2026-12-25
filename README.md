@@ -10,6 +10,7 @@ A personal planner that schedules your tasks for you. Add tasks with a duration,
 - **Google Calendar sync.** Your events count as busy time; task blocks are written to a separate "Ascension" calendar. Moving or deleting a block in Google is picked up on the next sync.
 - **Work calendar.** Subscribe to a published ICS link (for example from Outlook) so work meetings block time; only the times are stored. Set a work email and upcoming blocks of work projects (two days ahead) are sent there as invitations. New events can go on any calendar you can edit, such as a shared Family one.
 - **AI assistant.** Ask in plain language: "add 3 hours for the Q4 deck before Friday", "what does tomorrow look like?", "why is the report late?". It works through the same operations as the UI, and asks you to confirm before deleting anything.
+- **Claude Code.** Ascension is also an MCP server, so you can schedule by asking Claude from your own computer. It can add and change tasks and events, but not delete them.
 - **Booking links.** Share `/book/<link>` so others can pick a free time. Bookings land on your calendar with the guest invited, and tasks move out of the way.
 
 ## Run it locally
@@ -42,6 +43,10 @@ Published links cannot send change notifications and the Vercel cron runs daily,
 
 Set `ANTHROPIC_API_KEY`. The model defaults to `claude-opus-5-5`; override with `ANTHROPIC_MODEL`.
 
+### Connect Claude Code
+
+In Ascension, open **Settings › Claude Code**, press **Create connection command** and run the command it shows. It registers `<your app URL>/api/mcp` with a token that only this app can check (it stores a hash). **New command** replaces the token and **Disconnect** revokes it.
+
 ## Deploy to Vercel
 
 1. Create a Postgres database (for example Neon) and set `DATABASE_URL`.
@@ -68,6 +73,7 @@ Set `ANTHROPIC_API_KEY`. The model defaults to `claude-opus-5-5`; override with 
 - `src/lib/services.ts` – every operation on tasks, projects, events and settings; used by both the UI and the assistant.
 - `src/lib/calendar/` – the calendar provider interface, with a local implementation and Google, plus sync.
 - `src/lib/ai/` – the assistant: tools, prompt and chat loop.
+- `src/lib/mcp/` – the MCP server (the assistant's tools, without delete) and its token check.
 - `src/lib/booking/` – availability and booking for public links.
 - `src/db/` – Drizzle schema and database client. `drizzle/` holds SQL migrations.
 - `src/app/`, `src/components/` – Next.js pages and UI.

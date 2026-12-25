@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { BookingLinks } from "@/components/booking-links";
 import { Loading } from "@/components/loading";
-import { CalendarList, Card, GoogleConnection, SchedulingSettings, WorkCalendar } from "@/components/settings-screen";
+import { CalendarList, Card, ClaudeConnection, GoogleConnection, SchedulingSettings, WorkCalendar } from "@/components/settings-screen";
 import { getDb, schema } from "@/db/client";
 import { googleConfigured } from "@/auth";
 import { requireOwner } from "@/lib/auth-guard";
@@ -38,12 +38,15 @@ async function SettingsBody() {
   const timezones = Intl.supportedValuesOf("timeZone");
   return (
     <>
-      <SchedulingSettings settings={settings} timezones={timezones} />
+      <SchedulingSettings settings={{ ...settings, mcpTokenHash: null }} timezones={timezones} />
       <Card title="Google Calendar" description="Your events are read as busy time; task blocks are written to a separate calendar named Ascension.">
         <GoogleConnection email={email} configured={googleConfigured()} pushEnabled={!!webhookUrl()} />
       </Card>
       <Card title="Work calendar" description="Read your work meetings from a published link, and send work blocks to your work address as invitations.">
         <WorkCalendar workEmail={settings.workEmail} feeds={calendars.filter((c) => c.feedUrl).map((c) => ({ id: c.id, name: c.name }))} />
+      </Card>
+      <Card title="Claude Code" description="Ask Claude to add tasks and events, and to tell you what is planned.">
+        <ClaudeConnection connected={!!settings.mcpTokenHash} />
       </Card>
       <Card title="Booking links" description="Let others book time with you without the back and forth.">
         <BookingLinks
