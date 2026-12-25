@@ -4,7 +4,7 @@ import type { BookingLink, Settings } from "@/db/schema";
 import { merge, subtractAll, type Interval } from "../scheduler/intervals";
 import { getSettings } from "../settings";
 import { DAY, MIN, dayKey, localDay } from "../time";
-import { workingWindows } from "../scheduler/engine";
+import { hourWindows } from "../scheduler/engine";
 
 /**
  * Bookable slots for a link. Busy = real events and existing bookings (with the
@@ -13,7 +13,7 @@ import { workingWindows } from "../scheduler/engine";
  */
 export function computeSlots(opts: {
   link: Pick<BookingLink, "durationMinutes" | "bufferMinutes" | "daysAhead" | "minNoticeHours" | "dailyLimit">;
-  settings: Pick<Settings, "timezone" | "workingHours">;
+  settings: Pick<Settings, "timezone" | "workingHours" | "familyHours">;
   busy: Interval[];
   bookedStarts: number[];
   now: number;
@@ -23,11 +23,11 @@ export function computeSlots(opts: {
   const buf = link.bufferMinutes * MIN;
   const step = (link.durationMinutes <= 30 ? 15 : 30) * MIN;
   const earliest = now + link.minNoticeHours * 60 * MIN;
-  const windows = workingWindows(
-    { ...settings, horizonDays: link.daysAhead, minBlockMinutes: 15, maxBlockMinutes: 600, bufferMinutes: 0 },
-    now,
-  );
-  const free = subtractAll(windows, merge(opts.busy.map((b) => ({ start: b.start - buf, end: b.end + buf }))));
+  const windows = (hours: Settings["workingHours"]) => hourWindows(hours, settings.timezone, link.daysAhead, now);
+  const free = subtractAll(windows(settings.workingHours), merge([
+    ...opts.busy.map((b) => ({ start: b.start - buf, end: b.end + buf })),
+    ...windows(settings.familyHours),
+  ]));
   const perDay = new Map<string, number>();
   for (const s of opts.bookedStarts) {
     const k = dayKey(localDay(s, settings.timezone));

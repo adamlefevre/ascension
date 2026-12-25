@@ -74,12 +74,12 @@ export function CalendarScreen({ board, side }: { board: Board; side?: ReactNode
 
   const businessHours = useMemo(
     () =>
-      settings.workingHours.map((w) => ({
+      [...settings.workingHours, ...settings.personalHours].map((w) => ({
         daysOfWeek: [w.day],
         startTime: minutesToClock(w.start),
         endTime: minutesToClock(w.end),
       })),
-    [settings.workingHours],
+    [settings.workingHours, settings.personalHours],
   );
 
   const open = tasks.filter((t) => t.status === "todo");

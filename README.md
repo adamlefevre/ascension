@@ -4,7 +4,7 @@ A personal planner that schedules your tasks for you. Add tasks with a duration,
 
 ## What it does
 
-- **Auto-scheduling.** A deterministic engine fills your working hours with task blocks, ordered by urgency, deadline and priority. It respects dependencies between tasks, splits long tasks into chunks, and warns you when something will not fit before its deadline.
+- **Auto-scheduling.** A deterministic engine fills your working hours with blocks for work projects and your personal hours with everything else, keeps family time free, and orders them by urgency, deadline and priority. It respects dependencies between tasks, splits long tasks into chunks, and warns you when something will not fit before its deadline.
 - **Calendar.** Week and day views. Drag or resize a task block to pin it; drag on empty space to add an event.
 - **Projects and repeating tasks.** Group tasks under a project with a deadline; create tasks that repeat daily or on chosen weekdays.
 - **Google Calendar sync.** Your events count as busy time; task blocks are written to a separate "Ascension" calendar. Moving or deleting a block in Google is picked up on the next sync.

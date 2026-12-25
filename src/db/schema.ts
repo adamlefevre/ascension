@@ -19,11 +19,21 @@ export type ScheduleReport = {
   atRisk: { taskId: string; finishesAt: string; deadline: string }[];
 };
 
+/** Weekday evenings, 7:30 to 9 pm. */
+export const DEFAULT_PERSONAL_HOURS: WorkingHours = [1, 2, 3, 4, 5].map((day) => ({ day, start: 1170, end: 1260 }));
+/** Every day, 5 to 7 pm. */
+export const DEFAULT_FAMILY_HOURS: WorkingHours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: 1020, end: 1140 }));
+
 /** Single-row table (id = 1): the owner's scheduling preferences. */
 export const settings = pgTable("settings", {
   id: integer("id").primaryKey().default(1),
   timezone: text("timezone").notNull().default("America/New_York"),
+  // Tasks in work projects are placed here.
   workingHours: jsonb("working_hours").$type<WorkingHours>().notNull(),
+  // Every other task is placed here.
+  personalHours: jsonb("personal_hours").$type<WorkingHours>().notNull().default(DEFAULT_PERSONAL_HOURS),
+  // Kept free: no task blocks and no bookings.
+  familyHours: jsonb("family_hours").$type<WorkingHours>().notNull().default(DEFAULT_FAMILY_HOURS),
   minBlockMinutes: integer("min_block_minutes").notNull().default(30),
   maxBlockMinutes: integer("max_block_minutes").notNull().default(120),
   bufferMinutes: integer("buffer_minutes").notNull().default(15),

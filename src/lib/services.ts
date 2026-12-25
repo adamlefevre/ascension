@@ -130,12 +130,15 @@ export async function updateProject(id: string, raw: Partial<ProjectInput>) {
     .where(eq(schema.projects.id, id))
     .returning();
   if (!p) throw new Error("Project not found");
+  // Moving a project between work and personal moves its tasks to other hours.
+  if (raw.isWork !== undefined) await reschedule();
   return p;
 }
 
 export async function deleteProject(id: string) {
   const db = await getDb();
   await db.delete(schema.projects).where(eq(schema.projects.id, id));
+  await reschedule();
 }
 
 /** The user dragged or resized a block: keep it exactly there from now on. */
@@ -169,6 +172,14 @@ export async function unpinBlock(id: string) {
   await reschedule();
 }
 
+const weeklyHours = z
+  .array(
+    z
+      .object({ day: z.number().int().min(0).max(6), start: z.number().int().min(0).max(1440), end: z.number().int().min(0).max(1440) })
+      .refine((w) => w.end > w.start, "End must be after start"),
+  )
+  .max(21);
+
 export const settingsInput = z.object({
   timezone: z.string().refine((tz) => {
     try {
@@ -178,13 +189,9 @@ export const settingsInput = z.object({
       return false;
     }
   }, "Unknown timezone"),
-  workingHours: z
-    .array(
-      z
-        .object({ day: z.number().int().min(0).max(6), start: z.number().int().min(0).max(1440), end: z.number().int().min(0).max(1440) })
-        .refine((w) => w.end > w.start, "End must be after start"),
-    )
-    .max(21),
+  workingHours: weeklyHours,
+  personalHours: weeklyHours,
+  familyHours: weeklyHours,
   minBlockMinutes: z.number().int().min(15).max(240),
   maxBlockMinutes: z.number().int().min(15).max(600),
   bufferMinutes: z.number().int().min(0).max(120),

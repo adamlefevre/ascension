@@ -4,6 +4,7 @@ import { setProviderForTests } from "../calendar";
 import { FakeGoogle } from "../calendar/fake-google";
 import { syncAll } from "../calendar/sync";
 import * as svc from "../services";
+import { getSettings } from "../settings";
 import { computeSlots, createBooking, SlotTaken, slotsForLink } from "./availability";
 import { book } from "./book";
 
@@ -15,16 +16,25 @@ const link = { durationMinutes: 30, bufferMinutes: 0, daysAhead: 7, minNoticeHou
 
 describe("computeSlots", () => {
   it("offers working-hour slots that avoid busy time and respect notice", () => {
-    const slots = computeSlots({ link: { ...link, minNoticeHours: 2 }, settings: { timezone: NY, workingHours: hours }, busy: [{ start: ny(16, 10), end: ny(16, 11) }], bookedStarts: [], now: MON_8 });
+    const slots = computeSlots({ link: { ...link, minNoticeHours: 2 }, settings: { timezone: NY, workingHours: hours, familyHours: [] }, busy: [{ start: ny(16, 10), end: ny(16, 11) }], bookedStarts: [], now: MON_8 });
     expect(slots[0]).toBe(ny(16, 11)); // 08:00 + 2h notice = 10:00, busy until 11:00
     for (const s of slots) expect(s >= ny(16, 10, 30) || s + 30 * 60_000 <= ny(16, 10)).toBe(true);
     expect(slots.every((s) => new Date(s - 5 * 3600_000).getUTCDay() % 6 !== 0)).toBe(true); // no weekends
   });
 
+  it("never offers family time", () => {
+    const late = [1, 2, 3, 4, 5].map((day) => ({ day, start: 16 * 60, end: 20 * 60 }));
+    const family = [{ day: 1, start: 17 * 60, end: 19 * 60 }];
+    const slots = computeSlots({ link, settings: { timezone: NY, workingHours: late, familyHours: family }, busy: [], bookedStarts: [], now: MON_8 });
+    expect(slots).toContain(ny(16, 16, 30));
+    expect(slots).toContain(ny(16, 19));
+    expect(slots.filter((s) => s >= ny(16, 17) && s < ny(16, 19))).toEqual([]);
+  });
+
   it("keeps a buffer around busy time and caps bookings per day", () => {
-    const withBuffer = computeSlots({ link: { ...link, bufferMinutes: 15 }, settings: { timezone: NY, workingHours: hours }, busy: [{ start: ny(16, 9), end: ny(16, 10) }], bookedStarts: [], now: MON_8 });
+    const withBuffer = computeSlots({ link: { ...link, bufferMinutes: 15 }, settings: { timezone: NY, workingHours: hours, familyHours: [] }, busy: [{ start: ny(16, 9), end: ny(16, 10) }], bookedStarts: [], now: MON_8 });
     expect(withBuffer[0]).toBe(ny(16, 10, 15));
-    const capped = computeSlots({ link: { ...link, dailyLimit: 1 }, settings: { timezone: NY, workingHours: hours }, busy: [], bookedStarts: [ny(16, 9)], now: MON_8 });
+    const capped = computeSlots({ link: { ...link, dailyLimit: 1 }, settings: { timezone: NY, workingHours: hours, familyHours: [] }, busy: [], bookedStarts: [ny(16, 9)], now: MON_8 });
     expect(capped[0]).toBe(ny(17, 9));
   });
 });
@@ -36,7 +46,8 @@ describe("booking", () => {
     process.env.DEFAULT_TIMEZONE = NY;
     google = new FakeGoogle();
     setProviderForTests(google);
-    await svc.updateSettings({ bufferMinutes: 0 });
+    const { workingHours } = await getSettings();
+    await svc.updateSettings({ bufferMinutes: 0, personalHours: workingHours });
   });
 
   it("rejects a slot that is no longer free, including a double booking", async () => {

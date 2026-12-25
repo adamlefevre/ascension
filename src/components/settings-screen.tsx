@@ -20,13 +20,47 @@ export function Card({ title, description, children }: { title: string; descript
   );
 }
 
-export function SchedulingSettings({ settings, timezones }: { settings: Settings; timezones: string[] }) {
-  const [hours, setHours] = useState(() =>
-    ORDER.map((day) => {
-      const w = settings.workingHours.find((x) => x.day === day);
-      return { day, on: !!w, start: minutesToClock(w?.start ?? 540), end: minutesToClock(w?.end ?? 1020) };
-    }),
+type Row = { day: number; on: boolean; start: string; end: string };
+
+const toRows = (hours: Settings["workingHours"]): Row[] =>
+  ORDER.map((day) => {
+    const w = hours.find((x) => x.day === day);
+    return { day, on: !!w, start: minutesToClock(w?.start ?? 540), end: minutesToClock(w?.end ?? 1020) };
+  });
+
+const fromRows = (rows: Row[]) =>
+  rows.filter((h) => h.on).map((h) => ({ day: h.day, start: clockToMinutes(h.start), end: clockToMinutes(h.end) }));
+
+function HoursRows({ label, rows, onChange }: { label: string; rows: Row[]; onChange: (day: number, p: Partial<Row>) => void }) {
+  return (
+    <div className="space-y-2">
+      {rows.map((h) => (
+        <div key={h.day} className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex w-32 items-center gap-2">
+            <input type="checkbox" aria-label={`${label} ${DAYS[h.day]}`} checked={h.on} onChange={(e) => onChange(h.day, { on: e.target.checked })} />
+            {DAYS[h.day]}
+          </label>
+          {h.on ? (
+            <>
+              <Input type="time" className="w-32" aria-label={`${label} ${DAYS[h.day]} start`} value={h.start} onChange={(e) => onChange(h.day, { start: e.target.value })} />
+              <span className="text-muted">to</span>
+              <Input type="time" className="w-32" aria-label={`${label} ${DAYS[h.day]} end`} value={h.end} onChange={(e) => onChange(h.day, { end: e.target.value })} />
+            </>
+          ) : (
+            <span className="text-muted">Off</span>
+          )}
+        </div>
+      ))}
+    </div>
   );
+}
+
+export function SchedulingSettings({ settings, timezones }: { settings: Settings; timezones: string[] }) {
+  const [hours, setHours] = useState(() => ({
+    workingHours: toRows(settings.workingHours),
+    personalHours: toRows(settings.personalHours),
+    familyHours: toRows(settings.familyHours),
+  }));
   const [timezone, setTimezone] = useState(settings.timezone);
   const [minBlock, setMinBlock] = useState(String(settings.minBlockMinutes));
   const [maxBlock, setMaxBlock] = useState(String(settings.maxBlockMinutes));
@@ -42,9 +76,9 @@ export function SchedulingSettings({ settings, timezones }: { settings: Settings
     () => settings.timezone,
   );
 
-  const patch = (day: number, p: Partial<(typeof hours)[number]>) => {
+  const patch = (key: keyof typeof hours, day: number, p: Partial<Row>) => {
     setSaved(false);
-    setHours((h) => h.map((x) => (x.day === day ? { ...x, ...p } : x)));
+    setHours((h) => ({ ...h, [key]: h[key].map((x) => (x.day === day ? { ...x, ...p } : x)) }));
   };
 
   function save(e: React.FormEvent) {
@@ -52,7 +86,9 @@ export function SchedulingSettings({ settings, timezones }: { settings: Settings
     start(async () => {
       const res = await updateSettings({
         timezone,
-        workingHours: hours.filter((h) => h.on).map((h) => ({ day: h.day, start: clockToMinutes(h.start), end: clockToMinutes(h.end) })),
+        workingHours: fromRows(hours.workingHours),
+        personalHours: fromRows(hours.personalHours),
+        familyHours: fromRows(hours.familyHours),
         minBlockMinutes: Number(minBlock),
         maxBlockMinutes: Number(maxBlock),
         bufferMinutes: Number(buffer),
@@ -65,26 +101,8 @@ export function SchedulingSettings({ settings, timezones }: { settings: Settings
 
   return (
     <form onSubmit={save} className="space-y-6" onChange={() => setSaved(false)}>
-      <Card title="Working hours" description="Tasks are only placed inside these hours.">
-        <div className="space-y-2">
-          {hours.map((h) => (
-            <div key={h.day} className="flex flex-wrap items-center gap-3 text-sm">
-              <label className="flex w-32 items-center gap-2">
-                <input type="checkbox" checked={h.on} onChange={(e) => patch(h.day, { on: e.target.checked })} />
-                {DAYS[h.day]}
-              </label>
-              {h.on ? (
-                <>
-                  <Input type="time" className="w-32" aria-label={`${DAYS[h.day]} start`} value={h.start} onChange={(e) => patch(h.day, { start: e.target.value })} />
-                  <span className="text-muted">to</span>
-                  <Input type="time" className="w-32" aria-label={`${DAYS[h.day]} end`} value={h.end} onChange={(e) => patch(h.day, { end: e.target.value })} />
-                </>
-              ) : (
-                <span className="text-muted">Off</span>
-              )}
-            </div>
-          ))}
-        </div>
+      <Card title="Working hours" description="Tasks in work projects are placed inside these hours.">
+        <HoursRows label="Work" rows={hours.workingHours} onChange={(day, p) => patch("workingHours", day, p)} />
         <div className="mt-4 max-w-sm">
           <Field label="Timezone" hint={browserTz !== timezone ? `Your browser is set to ${browserTz}. The calendar grid uses the browser's timezone.` : undefined}>
             <Select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
@@ -94,6 +112,14 @@ export function SchedulingSettings({ settings, timezones }: { settings: Settings
             </Select>
           </Field>
         </div>
+      </Card>
+
+      <Card title="Personal hours" description="All other tasks are placed inside these hours.">
+        <HoursRows label="Personal" rows={hours.personalHours} onChange={(day, p) => patch("personalHours", day, p)} />
+      </Card>
+
+      <Card title="Family time" description="Kept free: no task blocks and no bookings.">
+        <HoursRows label="Family" rows={hours.familyHours} onChange={(day, p) => patch("familyHours", day, p)} />
       </Card>
 
       <Card title="Planning" description="How work is broken up and how far ahead to plan.">

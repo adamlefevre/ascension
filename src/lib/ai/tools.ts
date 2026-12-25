@@ -30,6 +30,8 @@ const taskFields = {
   notes: z.string().nullable().optional(),
 };
 
+const weeklyHours = z.array(z.object({ day: z.number().int(), start: z.number().int(), end: z.number().int() }));
+
 const defs = {
   get_schedule: {
     description:
@@ -88,9 +90,11 @@ const defs = {
   },
   update_settings: {
     description:
-      "Change scheduling preferences. workingHours replaces the whole list: one entry per working period, day 0=Sunday..6=Saturday, start/end in minutes after midnight.",
+      "Change scheduling preferences. workingHours holds work-project tasks, personalHours holds all other tasks, familyHours is kept free. Each list given replaces that whole list: one entry per period, day 0=Sunday..6=Saturday, start/end in minutes after midnight.",
     input: z.object({
-      workingHours: z.array(z.object({ day: z.number().int(), start: z.number().int(), end: z.number().int() })).optional(),
+      workingHours: weeklyHours.optional(),
+      personalHours: weeklyHours.optional(),
+      familyHours: weeklyHours.optional(),
       minBlockMinutes: z.number().int().optional(),
       maxBlockMinutes: z.number().int().optional(),
       bufferMinutes: z.number().int().optional(),
@@ -272,7 +276,7 @@ const handlers: { [N in ToolName]: (input: In<N>, ctx: ToolContext, tz: string) 
 
   async update_settings(input) {
     const s = await svc.updateSettings(input);
-    return { workingHours: s.workingHours, minBlockMinutes: s.minBlockMinutes, maxBlockMinutes: s.maxBlockMinutes, bufferMinutes: s.bufferMinutes, horizonDays: s.horizonDays };
+    return { workingHours: s.workingHours, personalHours: s.personalHours, familyHours: s.familyHours, minBlockMinutes: s.minBlockMinutes, maxBlockMinutes: s.maxBlockMinutes, bufferMinutes: s.bufferMinutes, horizonDays: s.horizonDays };
   },
 };
 

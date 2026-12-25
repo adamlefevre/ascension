@@ -14,15 +14,22 @@ export type SchedulerTask = {
   earliestStart: number | null;
   blockedByTaskId: string | null;
   splittable: boolean;
+  /** Work tasks go in working hours, everything else in personal hours. */
+  work: boolean;
   createdAt: number;
 };
 
 /** A block the engine must leave where it is (pinned by the user, or already under way). */
 export type FixedBlock = { taskId: string; start: number; end: number };
 
+type Hours = { day: number; start: number; end: number }[];
+
 export type SchedulerSettings = {
   timezone: string;
-  workingHours: { day: number; start: number; end: number }[];
+  workingHours: Hours;
+  personalHours: Hours;
+  /** Never used, even where it overlaps working or personal hours. */
+  familyHours: Hours;
   minBlockMinutes: number;
   maxBlockMinutes: number;
   bufferMinutes: number;
@@ -47,17 +54,17 @@ export type ScheduleInput = {
 
 const GRID_MINUTES = 15;
 
-/** Working-hours windows from `now` to the end of the horizon. */
-export function workingWindows(settings: SchedulerSettings, now: number): Interval[] {
+/** The windows that weekly `hours` open from `now` to the end of the horizon. */
+export function hourWindows(hours: Hours, timezone: string, horizonDays: number, now: number): Interval[] {
   const start = ceilTo(now, GRID_MINUTES);
-  const today = localDay(start, settings.timezone);
+  const today = localDay(start, timezone);
   const out: Interval[] = [];
-  for (let i = 0; i < settings.horizonDays; i++) {
+  for (let i = 0; i < horizonDays; i++) {
     const day = addDays(today, i);
-    for (const wh of settings.workingHours) {
+    for (const wh of hours) {
       if (wh.day !== day.weekday || wh.end <= wh.start) continue;
-      const s = Math.max(localToInstant(day, wh.start, settings.timezone), start);
-      const e = localToInstant(day, wh.end, settings.timezone);
+      const s = Math.max(localToInstant(day, wh.start, timezone), start);
+      const e = localToInstant(day, wh.end, timezone);
       if (e > s) out.push({ start: s, end: e });
     }
   }
@@ -86,8 +93,17 @@ export function schedule(input: ScheduleInput): ScheduleResult {
   const taskIds = new Set(input.tasks.map((t) => t.id));
   const fixed = input.fixedBlocks.filter((b) => taskIds.has(b.taskId));
 
-  let free = subtractAll(workingWindows(settings, now), merge(input.busy));
-  for (const b of fixed) free = subtract(free, { start: b.start - buffer, end: b.end + buffer });
+  const windows = (hours: Hours) => hourWindows(hours, settings.timezone, settings.horizonDays, now);
+  const blocked = merge([...input.busy, ...windows(settings.familyHours)]);
+  let workFree = subtractAll(windows(settings.workingHours), blocked);
+  let personalFree = subtractAll(windows(settings.personalHours), blocked);
+  // Work and personal hours may overlap, so a block is taken out of both.
+  const take = (b: { start: number; end: number }) => {
+    const cut = { start: b.start - buffer, end: b.end + buffer };
+    workFree = subtract(workFree, cut);
+    personalFree = subtract(personalFree, cut);
+  };
+  fixed.forEach(take);
 
   const blocks: PlannedBlock[] = fixed.map((b) => ({ ...b, fixed: true }));
   const unscheduled: ScheduleResult["unscheduled"] = [];
@@ -123,7 +139,7 @@ export function schedule(input: ScheduleInput): ScheduleResult {
     const earliest = Math.max(now, task.earliestStart ?? 0, dep ? finishAt.get(dep)! + buffer : 0);
 
     const placed: Interval[] = [];
-    let trial = free;
+    let trial = task.work ? workFree : personalFree;
     if (need > 0) {
       const usable = () =>
         trial
@@ -154,13 +170,13 @@ export function schedule(input: ScheduleInput): ScheduleResult {
       failed.add(task.id);
       unscheduled.push({
         taskId: task.id,
-        reason: `No free time in the next ${settings.horizonDays} days`,
+        reason: `No free ${task.work ? "work" : "personal"} time in the next ${settings.horizonDays} days`,
       });
       continue;
     }
 
     for (const p of placed) {
-      free = subtract(free, { start: p.start - buffer, end: p.end + buffer });
+      take(p);
       blocks.push({ taskId: task.id, start: p.start, end: p.end, fixed: false });
     }
     const ends = [...mine, ...placed].map((b) => b.end);
