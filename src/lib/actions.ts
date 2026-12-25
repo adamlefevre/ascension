@@ -7,6 +7,7 @@ import { noteForAssistant } from "./ai/chat";
 import { resolvePendingAction } from "./ai/tools";
 import { requireOwner } from "./auth-guard";
 import { syncAll } from "./calendar/sync";
+import * as partner from "./partner/oauth";
 import { reschedule } from "./reschedule";
 import * as svc from "./services";
 
@@ -49,6 +50,9 @@ export const deleteBookingLink = async (id: string) => act(() => svc.deleteBooki
 export const replan = async () => act(async () => void (await reschedule()));
 export const createMcpToken = async () => act(() => svc.createMcpToken());
 export const revokeMcpToken = async () => act(() => svc.revokeMcpToken());
+// Only the signed-in owner may let someone else in, so these are not assistant or MCP tools.
+export const createPartnerCode = async () => act(() => partner.createInvite());
+export const disconnectPartner = async () => act(() => partner.disconnectPartner());
 export const syncNow = async () => act(() => syncAll());
 
 /** The owner answered a Confirm / Cancel prompt raised by the assistant. */

@@ -11,6 +11,7 @@ A personal planner that schedules your tasks for you. Add tasks with a duration,
 - **Work calendar.** Subscribe to a published ICS link (for example from Outlook) so work meetings block time; only the times are stored. Set a work email and upcoming blocks of work projects (two days ahead) are sent there as invitations. New events can go on any calendar you can edit, such as a shared Family one.
 - **AI assistant.** Ask in plain language: "add 3 hours for the Q4 deck before Friday", "what does tomorrow look like?", "why is the report late?". It works through the same operations as the UI, and asks you to confirm before deleting anything.
 - **Claude Code.** Ascension is also an MCP server, so you can schedule by asking Claude from your own computer. It can add and change tasks and events, but not delete them.
+- **ChatGPT for a partner.** A second person can connect ChatGPT to see and add Family calendar events and find times you are both free. It cannot delete anything or see your other events.
 - **Booking links.** Share `/book/<link>` so others can pick a free time. Bookings land on your calendar with the guest invited, and tasks move out of the way.
 
 ## Run it locally
@@ -47,6 +48,12 @@ Set `ANTHROPIC_API_KEY`. The model defaults to `claude-opus-5-5`; override with 
 
 In Ascension, open **Settings › Claude Code**, press **Create connection command** and run the command it shows. It registers `<your app URL>/api/mcp` with a token that only this app can check (it stores a hash). **New command** replaces the token and **Disconnect** revokes it.
 
+### Connect a partner's ChatGPT
+
+The owner needs a Google calendar named **Family** that they can edit. In Ascension, open **Settings › Emily's ChatGPT** and press **Create one-time code**. In ChatGPT on the web, the partner goes to [chatgpt.com/plugins](https://chatgpt.com/plugins), presses **+** › **Add custom MCP server**, enters `<your app URL>/api/family/mcp`, chooses OAuth and types the code on the page that opens. The code works once and expires after 15 minutes. **Disconnect** cuts access at once. OpenAI limits which ChatGPT plans can add custom servers; check its help center.
+
+This endpoint has its own three tools and its own OAuth tokens (stored as hashes), and only redirects to ChatGPT.
+
 ## Deploy to Vercel
 
 1. Create a Postgres database (for example Neon) and set `DATABASE_URL`.
@@ -74,6 +81,7 @@ In Ascension, open **Settings › Claude Code**, press **Create connection comma
 - `src/lib/calendar/` – the calendar provider interface, with a local implementation and Google, plus sync.
 - `src/lib/ai/` – the assistant: tools, prompt and chat loop.
 - `src/lib/mcp/` – the MCP server (the assistant's tools, without delete) and its token check.
+- `src/lib/partner/` – the partner's MCP server, its three Family calendar tools and its OAuth server.
 - `src/lib/booking/` – availability and booking for public links.
 - `src/db/` – Drizzle schema and database client. `drizzle/` holds SQL migrations.
 - `src/app/`, `src/components/` – Next.js pages and UI.

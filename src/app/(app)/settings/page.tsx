@@ -2,11 +2,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { BookingLinks } from "@/components/booking-links";
 import { Loading } from "@/components/loading";
-import { CalendarList, Card, ClaudeConnection, GoogleConnection, SchedulingSettings, WorkCalendar } from "@/components/settings-screen";
+import { CalendarList, Card, ClaudeConnection, GoogleConnection, PartnerConnection, SchedulingSettings, WorkCalendar } from "@/components/settings-screen";
 import { getDb, schema } from "@/db/client";
 import { googleConfigured } from "@/auth";
 import { requireOwner } from "@/lib/auth-guard";
 import { webhookUrl } from "@/lib/calendar/sync";
+import { partnerStatus } from "@/lib/partner/oauth";
 import { listBookingLinks, upcomingBookings } from "@/lib/services";
 import { getSettings } from "@/lib/settings";
 
@@ -27,13 +28,15 @@ async function SettingsBody() {
   await connection();
   await requireOwner();
   const db = await getDb();
-  const [settings, calendars, accounts, links, booked] = await Promise.all([
+  const [settings, calendars, accounts, links, booked, partner] = await Promise.all([
     getSettings(),
     db.select().from(schema.calendars),
     db.select({ email: schema.googleAccount.email, refreshToken: schema.googleAccount.refreshToken }).from(schema.googleAccount),
     listBookingLinks(),
     upcomingBookings(),
+    partnerStatus(),
   ]);
+  const dateTime = new Intl.DateTimeFormat("en-US", { timeZone: settings.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const email = accounts[0]?.refreshToken ? accounts[0].email : null;
   const timezones = Intl.supportedValuesOf("timeZone");
   return (
@@ -47,6 +50,12 @@ async function SettingsBody() {
       </Card>
       <Card title="Claude Code" description="Ask Claude to add tasks and events, and to tell you what is planned.">
         <ClaudeConnection connected={!!settings.mcpTokenHash} />
+      </Card>
+      <Card title="Emily's ChatGPT" description="Emily can see and add Family calendar events, and find times you are both free. Your other events stay private.">
+        <PartnerConnection
+          connectedOn={partner.connectedAt && dateTime.format(partner.connectedAt)}
+          codeUntil={partner.codeExpiresAt && dateTime.format(partner.codeExpiresAt)}
+        />
       </Card>
       <Card title="Booking links" description="Let others book time with you without the back and forth.">
         <BookingLinks

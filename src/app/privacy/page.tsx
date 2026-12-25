@@ -23,7 +23,8 @@ export default function PrivacyPage() {
         Data is kept in the owner&apos;s database and is not sold or used for advertising. It is processed by the services
         that run the app (Vercel for hosting, Neon for the database, Google for calendars). If the assistant is switched
         on, what you ask it and the calendar and task details it needs to answer are sent to Anthropic. Invitations are
-        emailed to the addresses you choose.
+        emailed to the addresses you choose. If the owner lets a household member connect ChatGPT, the titles and times of
+        Family calendar events, and the times when both people are free, are sent to OpenAI as that person asks for them.
       </p>
       <p>
         Ascension&apos;s use of information received from Google APIs adheres to the{" "}
