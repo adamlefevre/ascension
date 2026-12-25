@@ -185,3 +185,29 @@ export type Settings = typeof settings.$inferSelect;
 export type BookingLink = typeof bookingLinks.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
 export type CalendarRow = typeof calendars.$inferSelect;
+
+/**
+ * Single-row table (id = 1): the second person's connection, used from ChatGPT.
+ * Kept out of `settings` so none of it travels to the browser with the preferences.
+ */
+export const partnerAccess = pgTable("partner_access", {
+  id: integer("id").primaryKey().default(1),
+  // SHA-256 of the one-time code the owner created, until it is used or expires.
+  codeHash: text("code_hash"),
+  codeExpiresAt: ts("code_expires_at"),
+  // Tokens count only while they carry this id. Null: disconnected.
+  grantId: uuid("grant_id"),
+  connectedAt: ts("connected_at"),
+});
+
+/** OAuth authorization codes and tokens for that connection, stored as SHA-256 hashes only. */
+export const partnerTokens = pgTable("partner_tokens", {
+  hash: text("hash").primaryKey(),
+  kind: text("kind").$type<"code" | "access" | "refresh">().notNull(),
+  grantId: uuid("grant_id").notNull(),
+  clientId: text("client_id").notNull(),
+  // Set on authorization codes only.
+  redirectUri: text("redirect_uri"),
+  codeChallenge: text("code_challenge"),
+  expiresAt: ts("expires_at").notNull(),
+});

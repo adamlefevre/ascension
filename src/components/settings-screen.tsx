@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { CalendarRow, Settings } from "@/db/schema";
-import { addFeed, createMcpToken, removeFeed, revokeMcpToken, setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
+import { addFeed, createMcpToken, createPartnerCode, disconnectPartner, removeFeed, revokeMcpToken, setCalendarBusy, signOut, syncNow, updateSettings } from "@/lib/actions";
 import { clockToMinutes, minutesToClock } from "@/lib/format";
 import { Button, ErrorNote, Field, Input, Select } from "./ui";
 
@@ -343,6 +343,58 @@ export function ClaudeConnection({ connected }: { connected: boolean }) {
           {connected ? "New command" : "Create connection command"}
         </Button>
         {connected && (
+          <Button variant="danger" disabled={pending} onClick={disconnect}>
+            Disconnect
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PartnerConnection({ connectedOn, codeUntil }: { connectedOn: string | null; codeUntil: string | null }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  // The server address is only known in the browser.
+  const address = useSyncExternalStore(noSubscribe, () => `${window.location.origin}/api/family/mcp`, () => "");
+
+  const create = () =>
+    start(async () => {
+      const res = await createPartnerCode();
+      setError(res.ok ? null : res.error);
+      if (res.ok) setCode(res.data.code);
+    });
+
+  const disconnect = () =>
+    start(async () => {
+      const res = await disconnectPartner();
+      setError(res.ok ? null : res.error);
+      if (res.ok) setCode(null);
+    });
+
+  // Once the code is used or expires, the server stops reporting it.
+  const shown = codeUntil ? code : null;
+
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted">{connectedOn ? `Connected since ${connectedOn}.` : "Not connected."}</p>
+      <p>
+        Server address for ChatGPT: <code className="break-all font-mono text-xs">{address}</code>
+      </p>
+      {shown ? (
+        <p>
+          One-time code: <code className="font-mono text-base font-semibold">{shown}</code>. It works once, until {codeUntil}, and is not shown again.
+        </p>
+      ) : (
+        codeUntil && <p className="text-muted">A code is waiting to be used until {codeUntil}.</p>
+      )}
+      <ErrorNote message={error} />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={pending} onClick={create}>
+          {codeUntil ? "New code" : "Create one-time code"}
+        </Button>
+        {(connectedOn || codeUntil) && (
           <Button variant="danger" disabled={pending} onClick={disconnect}>
             Disconnect
           </Button>
