@@ -88,9 +88,4 @@ This endpoint has its own three tools and its own OAuth tokens (stored as hashes
 
 ## Status
 
-- [x] Tasks, projects, repeating tasks
-- [x] Scheduling engine and calendar UI
-- [x] Google sign-in and two-way Google Calendar sync
-- [x] AI assistant
-- [x] Booking links
-- [ ] Deployment to Vercel (needs a database, Google OAuth client and Anthropic key)
+See [roadmap.md](roadmap.md) for what's done and what's next.

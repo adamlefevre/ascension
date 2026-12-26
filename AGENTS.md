@@ -28,6 +28,10 @@ No env vars are needed locally: with no `DATABASE_URL` the app uses embedded PGl
 - **Calendar providers:** code against the interface in `src/lib/calendar/provider.ts`; `fake-google.ts` is the test double. Tests must not hit Google or Anthropic.
 - **Assistant safety:** destructive assistant tools must stay behind the confirm flow (`resolvePendingAction` in `src/lib/ai/tools.ts`).
 
+### Roadmap
+
+Read `roadmap.md` before starting work. In the pull request that finishes a task, move it to Done with the date and PR link. Don't set epics, sprint dates or priorities yourself; write a `**Question:**` for the owner.
+
 ### Conventions
 
 - Path alias `@/` maps to `src/`.
